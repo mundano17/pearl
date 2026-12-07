@@ -27,3 +27,4 @@ rustc-ice-*.txt
 
 rust_out/
 *.db
+*.env
