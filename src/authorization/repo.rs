@@ -92,8 +92,8 @@ impl SQLiteAuthRepo {
         user_id: &str,
         prev_hashed_refresh_token: &str,
         new_hashed_refresh_token: &str,
-    ) -> Result<(), RepoError> {
-        sqlx::query!("UPDATE USERS SET hashed_refresh_token = ? WHERE user_id = ? AND hashed_refresh_token = ?",
+    ) -> Result<u64, RepoError> {
+       let res = sqlx::query!("UPDATE USERS SET hashed_refresh_token = ? WHERE user_id = ? AND hashed_refresh_token = ?",
     new_hashed_refresh_token,
     user_id,
     prev_hashed_refresh_token
@@ -101,6 +101,6 @@ impl SQLiteAuthRepo {
             .execute(&self.pool)
             .await?;
 
-        Ok(())
+        Ok(res.rows_affected())
     }
 }

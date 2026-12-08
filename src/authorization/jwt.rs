@@ -19,6 +19,7 @@ struct JWTClaims {
     iat: i64,
     iss: String,
     sub: String,
+    jti: String,
 }
 
 fn get_encoding_secret_key() -> Result<EncodingKey, JWTError> {
@@ -55,6 +56,7 @@ pub fn encode_jwt(user_id: &str, seconds: i64, toktype: TokenType) -> Result<Str
         exp: exp,
         sub: user_id.to_string(),
         iss: String::from("pearl"),
+        jti: uuid::Uuid::new_v4().to_string(),
     };
 
     let token = encode(&Header::default(), claims, &key)?;

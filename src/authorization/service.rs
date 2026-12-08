@@ -10,6 +10,7 @@ use sha2::{Digest, Sha256};
 use sqlx::SqlitePool;
 use thiserror::Error;
 
+use crate::authorization::service::AuthError::{InvalidRefreshToken};
 use serde::Serialize;
 
 pub struct AuthService {
@@ -82,15 +83,21 @@ impl AuthService {
         let new_refresh_token =
             encode_jwt(&user_id, 7 * 24 * 60 * 60, jwt::TokenType::RefreshToken)?;
         let new_hashed_refresh_token = hex::encode(Sha256::digest(new_refresh_token.as_bytes()));
-        self.repo
-            .rotate_refresh_token(&user_id, &hashed_refresh_token, &new_hashed_refresh_token)
-            .await?;
 
-        let access_token = encode_jwt(&user_id, 15 * 60, jwt::TokenType::AccessToken)?;
-        Ok(JWTTokens {
-            access_token: access_token,
-            refresh_token: new_refresh_token,
-        })
+        match self
+            .repo
+            .rotate_refresh_token(&user_id, &hashed_refresh_token, &new_hashed_refresh_token)
+            .await?
+        {
+            0 => Err(InvalidRefreshToken),
+            _ => {
+                let access_token = encode_jwt(&user_id, 15 * 60, jwt::TokenType::AccessToken)?;
+                Ok(JWTTokens {
+                    access_token: access_token,
+                    refresh_token: new_refresh_token,
+                })
+            }
+        }
     }
 }
 
