@@ -69,9 +69,16 @@ async fn test_login() {
     let login_response = get_login_response(app.clone(), "test@email.com", "newPassword@123").await;
     assert_eq!(login_response.status(), StatusCode::OK);
 
-    let fail_login_response =
+    let fail_login_password_response =
         get_login_response(app.clone(), "test@email.com", "newPassword@13").await;
-    assert_eq!(fail_login_response.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        fail_login_password_response.status(),
+        StatusCode::UNAUTHORIZED
+    );
+
+    let fail_login_email_response =
+        get_login_response(app.clone(), "test@emal.com", "newPassword@123").await;
+    assert_eq!(fail_login_email_response.status(), StatusCode::UNAUTHORIZED);
 }
 
 #[tokio::test]
