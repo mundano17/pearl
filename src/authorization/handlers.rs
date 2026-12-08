@@ -1,5 +1,5 @@
 use crate::AppState;
-use crate::authorization::service::{AuthError,JWTTokens};
+use crate::authorization::service::{AuthError, JWTTokens};
 use axum::response::{IntoResponse, Response};
 use axum::{Json, extract::State, http::StatusCode};
 use serde::Deserialize;

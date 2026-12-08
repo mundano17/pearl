@@ -1,5 +1,5 @@
-mod tests;
 mod authorization;
+mod tests;
 use std::env;
 use std::sync::Arc;
 
