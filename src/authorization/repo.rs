@@ -38,11 +38,12 @@ impl SQLiteAuthRepo {
         }
     }
 
-    pub async fn get_hashed_password(&self, email: &str) -> Result<String, RepoError> {
-        let row = sqlx::query!("SELECT hashed_password FROM USERS WHERE email = ?", email,)
-            .fetch_one(&self.pool)
+    pub async fn get_hashed_password(&self, email: &str) -> Result<Option<String>, RepoError> {
+        let res = sqlx::query!("SELECT hashed_password FROM USERS WHERE email = ?", email,)
+            .fetch_optional(&self.pool)
             .await?;
-        Ok(row.hashed_password)
+
+        Ok(res.map(|row| row.hashed_password))
     }
 
     pub async fn add_refresh_token(
@@ -93,7 +94,7 @@ impl SQLiteAuthRepo {
         prev_hashed_refresh_token: &str,
         new_hashed_refresh_token: &str,
     ) -> Result<u64, RepoError> {
-       let res = sqlx::query!("UPDATE USERS SET hashed_refresh_token = ? WHERE user_id = ? AND hashed_refresh_token = ?",
+        let res = sqlx::query!("UPDATE USERS SET hashed_refresh_token = ? WHERE user_id = ? AND hashed_refresh_token = ?",
     new_hashed_refresh_token,
     user_id,
     prev_hashed_refresh_token

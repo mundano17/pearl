@@ -10,7 +10,7 @@ use sha2::{Digest, Sha256};
 use sqlx::SqlitePool;
 use thiserror::Error;
 
-use crate::authorization::service::AuthError::{InvalidRefreshToken};
+use crate::authorization::service::AuthError::{InvalidCredentials, InvalidRefreshToken};
 use serde::Serialize;
 
 pub struct AuthService {
@@ -51,7 +51,11 @@ impl AuthService {
     }
 
     pub async fn login(&self, email: &str, secret: &str) -> Result<JWTTokens, AuthError> {
-        let hashed_password = self.repo.get_hashed_password(email).await?;
+        let hashed_password = self
+            .repo
+            .get_hashed_password(email)
+            .await?
+            .ok_or_else(|| InvalidCredentials)?;
         let parsed_hash = PasswordHash::new(&hashed_password).map_err(AuthError::HashingFailed)?;
         Argon2::default()
             .verify_password(secret.as_bytes(), &parsed_hash)
