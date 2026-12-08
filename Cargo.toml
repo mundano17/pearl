@@ -19,3 +19,5 @@ hex = "0.4.3"
 axum = "0.8.9"
 tokio = { version = "1.54.1", features = ["full"] }
 uuid = { version = "1.29.3", features = ["v4", "serde"] }
+tower = { version = "0.5.3", features = ["util"] } 
+   
