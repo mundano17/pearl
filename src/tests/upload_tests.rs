@@ -26,10 +26,7 @@ async fn get_init_response() {
         .oneshot(
             Request::post("/upload/start")
                 .header(header::CONTENT_TYPE, "application/json")
-                .header(
-                    header::AUTHORIZATION,
-                    format!("Bearer {}", acc_tok),
-                )
+                .header(header::AUTHORIZATION, format!("Bearer {}", acc_tok))
                 .body(Body::from(
                     serde_json::json!(
                     {

@@ -75,12 +75,13 @@ async fn auth_middleware(mut req: Request, next: Next) -> Response {
 
     let token = token.strip_prefix("Bearer ").unwrap_or(token);
 
-    let res =  jwt::decode_jwt(token, jwt::TokenType::AccessToken);
+    let res = jwt::decode_jwt(token, jwt::TokenType::AccessToken);
     if res.is_err() {
         return StatusCode::UNAUTHORIZED.into_response();
     }
 
-    req.extensions_mut()
-        .insert(AuthenticatedUser { user_id: res.unwrap() });
+    req.extensions_mut().insert(AuthenticatedUser {
+        user_id: res.unwrap(),
+    });
     next.run(req).await
 }
