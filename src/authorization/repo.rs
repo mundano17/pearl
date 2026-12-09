@@ -15,7 +15,7 @@ pub struct SQLiteAuthRepo {
 }
 
 pub fn new_sqlite_auth_repo(pool: SqlitePool) -> SQLiteAuthRepo {
-    SQLiteAuthRepo { pool: pool }
+    SQLiteAuthRepo { pool }
 }
 
 impl SQLiteAuthRepo {

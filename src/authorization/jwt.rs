@@ -51,9 +51,9 @@ pub fn encode_jwt(user_id: &str, seconds: i64, toktype: TokenType) -> Result<Str
     let now = Utc::now().timestamp();
     let exp = now + seconds;
     let claims = &JWTClaims {
-        toktype: toktype,
+        toktype,
         iat: now,
-        exp: exp,
+        exp,
         sub: user_id.to_string(),
         iss: String::from("pearl"),
         jti: uuid::Uuid::new_v4().to_string(),

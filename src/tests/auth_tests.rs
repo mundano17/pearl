@@ -8,11 +8,11 @@ use axum::{
 use serde_json::Value;
 use tower::ServiceExt;
 
-use crate::get_test_router;
+use crate::routers::get_test_router;
 
-#[cfg(test)]
 async fn get_register_response(app: Router, email: &str, password: &str) -> Response<Body> {
-    let register_response = app
+    
+    app
         .oneshot(
             Request::post("/users/register")
                 .header(header::CONTENT_TYPE, "application/json")
@@ -24,12 +24,12 @@ async fn get_register_response(app: Router, email: &str, password: &str) -> Resp
                 .unwrap(),
         )
         .await
-        .unwrap();
-    register_response
+        .unwrap()
 }
 
 async fn get_login_response(app: Router, email: &str, password: &str) -> Response<Body> {
-    let login_response = app
+    
+    app
         .oneshot(
             Request::post("/users/login")
                 .header(header::CONTENT_TYPE, "application/json")
@@ -41,8 +41,7 @@ async fn get_login_response(app: Router, email: &str, password: &str) -> Respons
                 .unwrap(),
         )
         .await
-        .unwrap();
-    login_response
+        .unwrap()
 }
 
 #[tokio::test]
@@ -81,6 +80,37 @@ async fn test_login() {
     assert_eq!(fail_login_email_response.status(), StatusCode::UNAUTHORIZED);
 }
 
+async fn response_deserialize(res: Response<Body>) -> Value {
+    let body_bytes = to_bytes(res.into_body(), usize::MAX)
+        .await
+        .expect("Failed to read response body");
+
+    serde_json::from_slice(&body_bytes).expect("Failed to deserialize JSON response")
+}
+
+async fn get_rotate_response(
+    app: Router,
+    access_token: &str,
+    refresh_token: &str,
+) -> Response<Body> {
+    let payload = serde_json::json!({
+        "access_token": access_token,
+        "refresh_token": refresh_token
+    })
+    .to_string();
+
+    
+    app
+        .oneshot(
+            Request::post("/users/rotate")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(payload))
+                .unwrap(),
+        )
+        .await
+        .unwrap()
+}
+
 #[tokio::test]
 async fn test_rotate() {
     let app = get_test_router().await;
@@ -108,35 +138,4 @@ async fn test_rotate() {
     )
     .await;
     assert_eq!(re_rotate_response.status(), StatusCode::UNAUTHORIZED);
-}
-
-async fn response_deserialize(res: Response<Body>) -> Value {
-    let body_bytes = to_bytes(res.into_body(), usize::MAX)
-        .await
-        .expect("Failed to read response body");
-
-    serde_json::from_slice(&body_bytes).expect("Failed to deserialize JSON response")
-}
-
-async fn get_rotate_response(
-    app: Router,
-    access_token: &str,
-    refresh_token: &str,
-) -> Response<Body> {
-    let payload = serde_json::json!({
-        "access_token": access_token,
-        "refresh_token": refresh_token
-    })
-    .to_string();
-
-    let rotate_response = app
-        .oneshot(
-            Request::post("/users/rotate")
-                .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from(payload))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    rotate_response
 }

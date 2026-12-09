@@ -70,8 +70,8 @@ impl AuthService {
             .await?;
 
         Ok(JWTTokens {
-            access_token: access_token,
-            refresh_token: refresh_token,
+            access_token,
+            refresh_token,
         })
     }
 
@@ -97,7 +97,7 @@ impl AuthService {
             _ => {
                 let access_token = encode_jwt(&user_id, 15 * 60, jwt::TokenType::AccessToken)?;
                 Ok(JWTTokens {
-                    access_token: access_token,
+                    access_token,
                     refresh_token: new_refresh_token,
                 })
             }
