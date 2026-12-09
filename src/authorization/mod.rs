@@ -1,4 +1,4 @@
 pub mod handlers;
-mod jwt;
+pub mod jwt;
 mod repo;
 pub mod service;

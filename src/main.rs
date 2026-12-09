@@ -1,5 +1,6 @@
 mod authorization;
 mod routers;
+mod upload;
 
 #[cfg(test)]
 mod tests;
@@ -9,10 +10,12 @@ use std::sync::Arc;
 use sqlx::sqlite::SqlitePoolOptions;
 
 use crate::authorization::service::AuthService;
+use crate::upload::service::UploadService;
 
 #[derive(Clone)]
 pub struct AppState {
     pub auth: Arc<AuthService>,
+    pub upload: Arc<UploadService>,
 }
 
 #[tokio::main]
