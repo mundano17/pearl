@@ -5,5 +5,7 @@ CREATE TABLE IF NOT EXISTS UPLOAD (
        filesize INTEGER NOT NULL,
        filehash TEXT NOT NULL,
        filename TEXT NOT NULL,
-       uploaded_at TEXT DEFAULT CURRENT_TIMESTAMP
+       uploaded_at TEXT DEFAULT CURRENT_TIMESTAMP,
+       status TEXT NOT NULL DEFAULT "ACTIVE",
+       CHECK (status IN ('ACTIVE', 'FINISHING', 'COMPLETED', 'CANCELLED'))
 )

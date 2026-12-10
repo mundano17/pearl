@@ -17,7 +17,10 @@ use crate::{
         jwt,
         service::new_auth_service,
     },
-    upload::{handlers::init_upload, service::new_upload_service},
+    upload::{
+        handlers::{cancel_upload, init_upload},
+        service::new_upload_service,
+    },
 };
 
 pub fn get_auth_router() -> Router<AppState> {
@@ -30,6 +33,7 @@ pub fn get_auth_router() -> Router<AppState> {
 pub fn get_upload_router() -> Router<AppState> {
     Router::new()
         .route("/upload/start", post(init_upload))
+        .route("/upload/{upload_id}/cancel", post(cancel_upload))
         .layer(middleware::from_fn(auth_middleware))
 }
 

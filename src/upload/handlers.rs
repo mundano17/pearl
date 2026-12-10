@@ -2,11 +2,11 @@ use crate::{AppState, routers::AuthenticatedUser};
 use axum::{
     Extension, Json,
     body::Body,
-    extract::State,
+    extract::{Path, State},
     http::{Response, StatusCode},
     response::IntoResponse,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 use thiserror::Error;
 
@@ -25,12 +25,17 @@ pub enum ApiError {
     Upload(#[from] UploadError),
 }
 
+#[derive(Serialize)]
+pub struct NewUploadResponse {
+    pub upload_id: String,
+}
+
 pub async fn init_upload(
     State(state): State<AppState>,
     Extension(user): Extension<AuthenticatedUser>,
     Json(payload): Json<NewUploadRequest>,
-) -> Result<StatusCode, ApiError> {
-    state
+) -> Result<Json<NewUploadResponse>, ApiError> {
+    let upload_id = state
         .upload
         .init_upload(
             &user.user_id,
@@ -39,7 +44,20 @@ pub async fn init_upload(
             &payload.filename,
         )
         .await?;
-    Ok(StatusCode::CREATED)
+
+    Ok(Json(NewUploadResponse { upload_id }))
+}
+
+pub async fn cancel_upload(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthenticatedUser>,
+    Path(upload_id): Path<String>,
+) -> Result<StatusCode, ApiError> {
+    state
+        .upload
+        .cancel_upload(&user.user_id, &upload_id)
+        .await?;
+    Ok(StatusCode::OK)
 }
 
 impl IntoResponse for ApiError {

@@ -34,4 +34,9 @@ impl UploadService {
             .await?;
         Ok(upload_id)
     }
+
+    pub async fn cancel_upload(&self, user_id: &str, upload_id: &str) -> Result<(), UploadError> {
+        self.repo.cancel_upload_record(upload_id, user_id).await?;
+        Ok(())
+    }
 }

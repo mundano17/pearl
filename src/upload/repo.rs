@@ -15,6 +15,24 @@ pub fn new_sqlite_upload_repo(pool: SqlitePool) -> SQLiteUploadRepo {
     SQLiteUploadRepo { pool }
 }
 
+enum UploadStatus {
+    Active,
+    Cancelled,
+    Finishing,
+    Completed,
+}
+
+impl UploadStatus {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Active => "ACTIVE",
+            Self::Finishing => "FINISHING",
+            Self::Completed => "COMPLETED",
+            Self::Cancelled => "CANCELLED",
+        }
+    }
+}
+
 impl SQLiteUploadRepo {
     pub async fn insert_new_upload_record(
         &self,
@@ -31,6 +49,23 @@ impl SQLiteUploadRepo {
             filesize,
             filehash,
             filename,
+        )
+        .execute(&self.pool)
+        .await?;
+
+        Ok(())
+    }
+
+    pub async fn cancel_upload_record(
+        &self,
+        upload_id: &str,
+        user_id: &str,
+    ) -> Result<(), RepoError> {
+        sqlx::query!(
+            "UPDATE UPLOAD SET status = ? WHERE user_id = ? AND upload_id = ?",
+            UploadStatus::Cancelled.as_str(),
+            user_id,
+            upload_id
         )
         .execute(&self.pool)
         .await?;
