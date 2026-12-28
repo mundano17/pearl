@@ -72,6 +72,7 @@ pub async fn get_router(pool: Pool<Postgres>) -> Router {
     Router::new().merge(auth).merge(upload).with_state(state)
 }
 
+#[cfg(test)]
 pub async fn test_router(pool: Pool<Postgres>) -> Router {
     sqlx::migrate!("./migrations")
         .run(&pool)

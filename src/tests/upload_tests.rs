@@ -6,9 +6,9 @@ use axum::{
     body::Body,
     http::{Request, header},
 };
+use rand::Rng;
 use rand::rngs::StdRng;
 use rand::seq::SliceRandom;
-use rand::{Rng, rng};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
@@ -17,9 +17,7 @@ use tokio::io::{self, AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 use tower::ServiceExt;
 
 use crate::routers::{get_router, test_router};
-use crate::tests::shared_utils::{
-    auth_setup, get_login_response, get_register_response, response_deserialize,
-};
+use crate::tests::shared_utils::{auth_setup, response_deserialize};
 
 async fn upload_setup_body(app: Router, acc_tok: &str, json_body: String) -> Value {
     let res = app
