@@ -1,13 +1,13 @@
 mod authorization;
 mod routers;
 mod upload;
-
 #[cfg(test)]
 mod tests;
+mod tx_manager;
 use std::env;
 use std::sync::Arc;
 
-use sqlx::sqlite::SqlitePoolOptions;
+use sqlx::postgres::PgPoolOptions;
 
 use crate::authorization::service::AuthService;
 use crate::upload::service::UploadService;
@@ -23,7 +23,7 @@ async fn main() {
     dotenvy::dotenv().ok();
     let db_url = env::var("DATABASE_URL").expect("DATABASE_URL must be set");
     let api_url = env::var("API_URL").expect("API_URL must be set");
-    let pool = SqlitePoolOptions::new()
+    let pool = PgPoolOptions::new()
         .max_connections(5)
         .connect(&db_url)
         .await

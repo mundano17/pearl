@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::{env, path::PathBuf, sync::Arc};
 
 use axum::{
     Router,
@@ -8,7 +8,8 @@ use axum::{
     response::{IntoResponse, Response},
     routing::post,
 };
-use sqlx::{Pool, Sqlite, sqlite::SqlitePoolOptions};
+
+use sqlx::{Pool, Postgres};
 
 use crate::{
     AppState,
@@ -18,8 +19,8 @@ use crate::{
         service::new_auth_service,
     },
     upload::{
-        handlers::{cancel_upload, init_upload},
-        service::new_upload_service,
+        handlers::{add_chunk, cancel_upload, finish_upload, init_upload},
+        service::{UploadStorage, new_upload_service},
     },
 };
 
@@ -34,16 +35,24 @@ pub fn get_upload_router() -> Router<AppState> {
     Router::new()
         .route("/upload/start", post(init_upload))
         .route("/upload/{upload_id}/cancel", post(cancel_upload))
+        .route("/upload/{upload_id}/add", post(add_chunk))
+        .route("/upload/{upload_id}/finish", post(finish_upload))
         .layer(middleware::from_fn(auth_middleware))
 }
 
-pub async fn get_router(pool: Pool<Sqlite>) -> Router {
+pub async fn get_router(pool: Pool<Postgres>) -> Router {
     sqlx::migrate!("./migrations")
         .run(&pool)
         .await
         .expect("Failed to run migrations");
     let auth_service = new_auth_service(pool.clone());
-    let upload_service = new_upload_service(pool);
+    let upload_service = new_upload_service(
+        pool,
+        UploadStorage {
+            tmp_dir: (env::temp_dir()),
+            finish_dir: env::home_dir().unwrap_or_else(|| PathBuf::from(".")),
+        },
+    );
     let state = AppState {
         auth: Arc::new(auth_service),
         upload: Arc::new(upload_service),
@@ -54,13 +63,27 @@ pub async fn get_router(pool: Pool<Sqlite>) -> Router {
     Router::new().merge(auth).merge(upload).with_state(state)
 }
 
-pub async fn get_test_router() -> Router {
-    let pool = SqlitePoolOptions::new()
-        .max_connections(5)
-        .connect("sqlite::memory:")
+pub async fn test_router(pool: Pool<Postgres>) -> Router {
+    sqlx::migrate!("./migrations")
+        .run(&pool)
         .await
-        .unwrap();
-    get_router(pool).await
+        .expect("Failed to run migrations");
+    let auth_service = new_auth_service(pool.clone());
+    let upload_service = new_upload_service(
+        pool,
+        UploadStorage {
+            tmp_dir: PathBuf::from("test-data/tmp"),
+            finish_dir: PathBuf::from("test-data/finished"),
+        },
+    );
+    let state = AppState {
+        auth: Arc::new(auth_service),
+        upload: Arc::new(upload_service),
+    };
+
+    let auth = get_auth_router();
+    let upload = get_upload_router();
+    Router::new().merge(auth).merge(upload).with_state(state)
 }
 
 #[derive(Clone, Debug)]

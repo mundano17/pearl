@@ -1,6 +1,6 @@
-use sqlx::{error::ErrorKind, sqlite::SqlitePool};
+use sqlx::{error::ErrorKind };
+use sqlx::postgres::PgPool;
 use thiserror::Error;
-use uuid::Uuid;
 
 #[derive(Debug, Error)]
 pub enum RepoError {
@@ -10,21 +10,20 @@ pub enum RepoError {
     AlreadyExists,
 }
 
-pub struct SQLiteAuthRepo {
-    pool: SqlitePool,
+pub struct PostgresAuthRepo {
+    pool: PgPool,
 }
 
-pub fn new_sqlite_auth_repo(pool: SqlitePool) -> SQLiteAuthRepo {
-    SQLiteAuthRepo { pool }
+pub fn new_postgres_auth_repo(pool:PgPool) -> PostgresAuthRepo {
+    PostgresAuthRepo { pool }
 }
 
-impl SQLiteAuthRepo {
+impl PostgresAuthRepo {
     pub async fn create_user(&self, email: &str, hashed_password: &str) -> Result<(), RepoError> {
         match sqlx::query!(
-            "INSERT INTO USERS(email, hashed_password, user_id) VALUES (?,?,?)",
+            "INSERT INTO USERS(email, hashed_password) VALUES ($1,$2)",
             email,
             hashed_password,
-            Uuid::new_v4().to_string(),
         )
         .execute(&self.pool)
         .await
@@ -39,7 +38,7 @@ impl SQLiteAuthRepo {
     }
 
     pub async fn get_hashed_password(&self, email: &str) -> Result<Option<String>, RepoError> {
-        let res = sqlx::query!("SELECT hashed_password FROM USERS WHERE email = ?", email,)
+        let res = sqlx::query!("SELECT hashed_password FROM USERS WHERE email = $1", email,)
             .fetch_optional(&self.pool)
             .await?;
 
@@ -49,10 +48,10 @@ impl SQLiteAuthRepo {
     pub async fn add_refresh_token(
         &self,
         hashed_refresh_token: &str,
-        user_id: &str,
+        user_id: uuid::Uuid,
     ) -> Result<(), RepoError> {
         sqlx::query!(
-            "UPDATE USERS SET hashed_refresh_token = ? WHERE user_id = ?",
+            "UPDATE USERS SET hashed_refresh_token = $1 WHERE user_id = $2",
             hashed_refresh_token,
             user_id,
         )
@@ -68,19 +67,19 @@ impl SQLiteAuthRepo {
         hashed_password: &str,
     ) -> Result<String, RepoError> {
         let row = sqlx::query!(
-            "SELECT user_id FROM USERS WHERE email = ? AND hashed_password = ?",
+            "SELECT user_id FROM USERS WHERE email = $1 AND hashed_password = $2",
             email,
             hashed_password,
         )
         .fetch_one(&self.pool)
         .await?;
 
-        Ok(row.user_id)
+        Ok(row.user_id.to_string())
     }
 
-    pub async fn get_refresh_token(&self, user_id: &str) -> Result<Option<String>, RepoError> {
+    pub async fn get_refresh_token(&self, user_id: uuid::Uuid) -> Result<Option<String>, RepoError> {
         let row = sqlx::query!(
-            "SELECT hashed_refresh_token FROM USERS WHERE user_id = ?",
+            "SELECT hashed_refresh_token FROM USERS WHERE user_id = $1",
             user_id,
         )
         .fetch_one(&self.pool)
@@ -90,11 +89,11 @@ impl SQLiteAuthRepo {
 
     pub async fn rotate_refresh_token(
         &self,
-        user_id: &str,
+        user_id: uuid::Uuid,
         prev_hashed_refresh_token: &str,
         new_hashed_refresh_token: &str,
     ) -> Result<u64, RepoError> {
-        let res = sqlx::query!("UPDATE USERS SET hashed_refresh_token = ? WHERE user_id = ? AND hashed_refresh_token = ?",
+        let res = sqlx::query!("UPDATE USERS SET hashed_refresh_token = $1 WHERE user_id = $2 AND hashed_refresh_token = $3",
     new_hashed_refresh_token,
     user_id,
     prev_hashed_refresh_token

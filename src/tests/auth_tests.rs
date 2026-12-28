@@ -4,14 +4,16 @@ use axum::{
     body::Body,
     http::{Request, header},
 };
+use sqlx::PgPool;
 use tower::ServiceExt;
 
-use crate::routers::get_test_router;
+use crate::routers::get_router;
 use crate::tests::shared_utils::{get_login_response, get_register_response, response_deserialize};
 
-#[tokio::test]
-async fn test_register() {
-    let app = get_test_router().await;
+
+#[sqlx::test]
+async fn test_register(pool: PgPool) {
+    let app = get_router(pool).await;
 
     let register_response =
         get_register_response(app.clone(), "test@email.com", "newPassword@123").await;
@@ -22,9 +24,10 @@ async fn test_register() {
     assert_eq!(re_register_response.status(), StatusCode::CONFLICT);
 }
 
-#[tokio::test]
-async fn test_login() {
-    let app = get_test_router().await;
+
+#[sqlx::test]
+async fn test_login(pool: PgPool) {
+    let app = get_router(pool).await;
 
     let register_response =
         get_register_response(app.clone(), "test@email.com", "newPassword@123").await;
@@ -66,9 +69,10 @@ async fn get_rotate_response(
     .unwrap()
 }
 
-#[tokio::test]
-async fn test_rotate() {
-    let app = get_test_router().await;
+
+#[sqlx::test]
+async fn test_rotate(pool: PgPool) {
+    let app = get_router(pool).await;
 
     let register_response =
         get_register_response(app.clone(), "test@email.com", "newPassword@123").await;
