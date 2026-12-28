@@ -7,7 +7,6 @@ use axum::{
     response::IntoResponse,
 };
 use bytes::Bytes;
-use chrono::format::parse;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use thiserror::Error;
@@ -27,8 +26,6 @@ pub enum ApiError {
     Upload(#[from] UploadError),
     #[error("invalid content type")]
     InvalidContentType,
-    #[error("invalid content length")]
-    InvalidContentLength,
     #[error("missing content digest")]
     MissingDigest,
     #[error("missing offset")]
@@ -143,7 +140,7 @@ impl IntoResponse for ApiError {
 
             ApiError::Upload(RecNotFound) => (StatusCode::NOT_FOUND, String::from("unauthorized")),
 
-            _ => (StatusCode::BAD_REQUEST, String::from(self.to_string())),
+            _ => (StatusCode::BAD_REQUEST, self.to_string()),
         };
 
         (status, Json(json!({ "error": message }))).into_response()
