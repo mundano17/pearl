@@ -1,16 +1,15 @@
 use crate::{tx_manager, upload};
 use crate::{
     tx_manager::TxError::{self},
-    upload::{
-        repo::{ChunkInsertion, PostgresUploadRepo, RepoError, new_postgres_upload_repo},
-        service::UploadError::SaltNotFound,
+    upload::repo::{
+        ChunkInsertion, FinishClaim, PostgresUploadRepo, RepoError, new_postgres_upload_repo,
     },
 };
 use chacha20poly1305::{
     ChaCha20Poly1305, Nonce,
     aead::{Aead, Generate},
 };
-use core::fmt::{self, Display};
+use core::fmt::{self};
 use hkdf::Hkdf;
 use hmac::KeyInit;
 use password_hash::SaltString;
@@ -18,8 +17,9 @@ use rand_core::OsRng;
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 use std::path::Path;
-use std::{fs, path::PathBuf};
+use std::path::PathBuf;
 use thiserror::Error;
+use tokio::fs::rename;
 use uuid::Uuid;
 
 const MAX_CHUNK_SIZE: u64 = 500 * 1024;
@@ -54,22 +54,21 @@ pub fn new_upload_service(pool: PgPool, storage: UploadStorage) -> UploadService
 
 #[derive(Debug, Error)]
 pub enum UploadError {
+    // 500
     #[error("Repository error: {0}")]
     Repository(#[from] RepoError),
-    #[error("Chunk Hash does not match")]
-    InvalidChunkHash,
     #[error("chacha20 encryption error")]
     ChaCha20Error,
+    #[error("file insertion error {0}")]
+    FileInsertionError(#[from] std::io::Error),
+
+    // 400
+    #[error("Chunk Hash does not match")]
+    InvalidChunkHash,
     #[error("invalid input")]
     UUIDError(#[from] uuid::Error),
     #[error("Invalid chunk")]
     DifferentChunkExists,
-    #[error("chunk exists")]
-    ChunkExists,
-    #[error("file insertion error {0}")]
-    FileInsertionError(#[from] std::io::Error),
-    #[error("salt not found")]
-    SaltNotFound,
     #[error(transparent)]
     InvalidChunkRequest(#[from] ValidateChunkError),
     #[error("status : {0}")]
@@ -78,6 +77,14 @@ pub enum UploadError {
     InvalidChunkCount,
     #[error("invlaid file hash")]
     InvalidFileHash,
+    #[error("invalid chunk length")]
+    InvalidChunkLength,
+    #[error("zero file size")]
+    ZeroFileSize,
+
+    // 404
+    #[error("not found")]
+    RecNotFound,
 }
 
 impl UploadStatus {
@@ -124,6 +131,10 @@ impl UploadService {
     ) -> Result<String, UploadError> {
         let upload_id = Uuid::new_v4().to_string();
         let salt = SaltString::generate(&mut OsRng);
+
+        if *filesize <= 0_i64 {
+            return Err(UploadError::ZeroFileSize);
+        }
         self.repo
             .insert_new_upload_record(
                 uuid::Uuid::parse_str(user_id)?,
@@ -203,18 +214,27 @@ impl UploadService {
         chunk_size: u64,
         offset: u64,
         upload_id: &str,
+        user_id: &str,
     ) -> Result<u64, UploadError> {
+        let up_id = uuid::Uuid::parse_str(upload_id)?;
+        let u_id = uuid::Uuid::parse_str(user_id)?;
         let size = self
             .repo
-            .get_file_size(uuid::Uuid::parse_str(upload_id)?)
-            .await? as u64;
+            .get_file_size(up_id, u_id)
+            .await
+            .map_err(|e| match e {
+                RepoError::RecordNotFound => UploadError::RecNotFound,
+                RepoError::InternalRepoError(e) => {
+                    UploadError::Repository(RepoError::InternalRepoError(e))
+                }
+            })? as u64;
 
         let rem = offset % MAX_CHUNK_SIZE;
         if rem != 0_u64 || offset > size {
             return Err(ValidateChunkError::InvalidOffset.into());
         }
 
-        if chunk_size > MAX_CHUNK_SIZE || chunk_size > size - offset {
+        if chunk_size > MAX_CHUNK_SIZE || chunk_size > size - offset || chunk_size == 0 {
             return Err(ValidateChunkError::InvalidChunkSize.into());
         }
 
@@ -230,23 +250,21 @@ impl UploadService {
         chunk_id: i32,
     ) -> Result<(), UploadError> {
         let up_id = uuid::Uuid::parse_str(upload_id)?;
-        let stat = self.repo.get_upload_status(up_id).await?;
-        if UploadStatus::Active.as_str() != stat {
-            return Err(UploadError::InactiveStatus(stat));
-        }
+        let u_id = uuid::Uuid::parse_str(user_id)?;
 
-        let salt = self
-            .repo
-            .get_salt(up_id, uuid::Uuid::parse_str(user_id)?)
-            .await
-            .map_err(|err| match err {
-                RepoError::RecordNotFound => SaltNotFound,
-                RepoError::InternalRepoError(_) => UploadError::Repository(err),
-            })?;
+        let salt = self.repo.get_salt(up_id, u_id).await.map_err(|e| match e {
+            RepoError::RecordNotFound => UploadError::RecNotFound,
+            _ => UploadError::Repository(e),
+        })?;
         let encrypted_chunk = self.encrypt_chunk(chunk_data, chunk_hash, &salt).await?;
 
         self.txmanager
             .run(async |tx| -> Result<(), UploadError> {
+                let stat = self.repo.get_upload_status(up_id, u_id, tx).await?;
+                if UploadStatus::Active.as_str() != stat {
+                    return Err(UploadError::InactiveStatus(stat));
+                }
+
                 let res = self
                     .repo
                     .insert_new_chunk(tx, up_id, &chunk_id, chunk_hash)
@@ -254,7 +272,7 @@ impl UploadService {
 
                 match res {
                     ChunkInsertion::Conflict => Err(UploadError::DifferentChunkExists),
-                    ChunkInsertion::AlreadyExists => Err(UploadError::ChunkExists),
+                    ChunkInsertion::AlreadyExists => Ok(()),
                     ChunkInsertion::Inserted => {
                         self.write_chunk_into_temp(upload_id, &encrypted_chunk, &chunk_id)
                             .await?;
@@ -266,27 +284,23 @@ impl UploadService {
         Ok(())
     }
 
-    // 1. no more inserts and check upload is not cancelled
-    // 2. check if all chunks are inserted
-    // 3. gather all the chunks, decrypt and hash it into a hasher and continue.
-    // 4. verify the full file integrity
-    // 5. use an transaction manager to run an UPDATE to ref and insert file operation
-    // 6. return suitable erros
-
     pub async fn decrypt(
         &self,
         key: &[u8; 32],
         encrypted_chunk: &[u8],
     ) -> Result<Vec<u8>, UploadError> {
-        let (nonce_bytes, ciphertext) = encrypted_chunk.split_at(NONCE_LEN);
-        let nonce = Nonce::try_from(nonce_bytes).map_err(|_| UploadError::ChaCha20Error)?;
+        let Some((nonce_bytes, ciphertext)) = encrypted_chunk.split_first_chunk::<NONCE_LEN>()
+        else {
+            return Err(UploadError::InvalidChunkLength);
+        };
+
         let cipher = ChaCha20Poly1305::new(key.into());
         let plaintext = cipher
-            .decrypt(&nonce, ciphertext.as_ref())
+            .decrypt(nonce_bytes.into(), ciphertext)
             .map_err(|_| UploadError::ChaCha20Error)?;
+
         Ok(plaintext)
     }
-
     pub async fn verify_file_integrity(
         &self,
         upload_id: &str,
@@ -330,51 +344,74 @@ impl UploadService {
         let u_id = uuid::Uuid::parse_str(user_id)?;
         let up_id = uuid::Uuid::parse_str(upload_id)?;
 
-        let stat = self.repo.get_upload_status(up_id).await?;
-        if UploadStatus::Completed.as_str() == stat {
-            return Ok(());
-        }
-        if UploadStatus::Active.as_str() != stat {
-            return Err(UploadError::InactiveStatus(stat));
-        }
+        let (hash, name, size, salt) = self.repo.get_upload_info(up_id, u_id).await?;
 
-        self.repo.set_upload_status_to_finish(up_id, u_id).await?;
-
-        let size = self
-            .repo
-            .get_file_size(uuid::Uuid::parse_str(upload_id)?)
-            .await? as u64;
-        let target_no_of_chunks = size.div_ceil(MAX_CHUNK_SIZE);
-        let no_of_chunks = self.repo.get_chunk_count(up_id).await? as u64;
-        if no_of_chunks != target_no_of_chunks {
-            return Err(UploadError::InvalidChunkCount);
-        }
-
-        let (hash, name) = self.repo.get_file_hash_name(up_id).await?;
-        let salt = &self.repo.get_salt(up_id, u_id).await?;
-        self.verify_file_integrity(upload_id, no_of_chunks, &hash, salt)
+        let claim = self
+            .txmanager
+            .run(async |tx| -> Result<FinishClaim, UploadError> {
+                Ok(self
+                    .repo
+                    .set_upload_status_to_finishing(up_id, u_id, tx)
+                    .await?)
+            })
             .await?;
 
-        self.txmanager
+        match claim {
+            FinishClaim::Acquired => {}
+            FinishClaim::AlreadyCompleted => return Ok(()),
+            FinishClaim::NotActive(status) => return Err(UploadError::InactiveStatus(status)),
+        }
+
+        let file_integrity_res = async {
+            let target_no_of_chunks = (size as u64).div_ceil(MAX_CHUNK_SIZE);
+            let no_of_chunks = self.repo.get_chunk_count(up_id).await? as u64;
+            if no_of_chunks != target_no_of_chunks {
+                return Err(UploadError::InvalidChunkCount);
+            }
+            self.verify_file_integrity(upload_id, no_of_chunks, &hash, &salt)
+                .await?;
+            Ok(())
+        }
+        .await;
+
+        if let Err(e) = file_integrity_res {
+            self.repo.set_upload_status_to_active(up_id, u_id).await?;
+            return Err(e);
+        }
+
+        let mut moved = false;
+        let mut id = uuid::Uuid::nil();
+        let tx_res = self
+            .txmanager
             .run(async |tx| -> Result<(), UploadError> {
                 let (ref_count, metadata_id) =
-                    self.repo.upsert_metadata(tx, u_id, &hash, salt).await?;
+                    self.repo.upsert_metadata(tx, u_id, &hash, &salt).await?;
                 if ref_count == 1 {
-                    let temp_dir = self.storage.tmp_dir.join(upload_id);
-                    let dest_dir = self.storage.finish_dir.join(metadata_id.to_string());
-                    self.copy_chunks(&temp_dir, &dest_dir).await?;
+                    let src = self.storage.tmp_dir.join(upload_id);
+                    let dest = self.storage.finish_dir.join(metadata_id.to_string());
+                    rename(&src, &dest).await?;
+                    moved = true;
+                    id = metadata_id;
                 }
 
                 self.repo
-                    .insert_file_record(u_id, &hash, &name, size as i64, tx)
+                    .insert_file_record(u_id, &hash, &name, size, tx)
                     .await?;
 
                 self.repo
-                    .set_upload_status_to_completed(up_id, u_id)
+                    .set_upload_status_to_completed(up_id, u_id, tx)
                     .await?;
                 Ok(())
             })
-            .await?;
+            .await;
+
+        if tx_res.is_err() && moved {
+            let dest = self.storage.finish_dir.join(id.to_string());
+            let src = self.storage.tmp_dir.join(upload_id);
+            let _ = rename(&dest, &src).await;
+        }
+
+        tx_res?;
 
         Ok(())
     }

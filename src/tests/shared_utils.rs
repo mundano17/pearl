@@ -2,11 +2,22 @@ use axum::{
     Router,
     body::{Body, to_bytes},
     extract::Request,
-    http::header,
+    http::{StatusCode, header},
     response::Response,
 };
 use serde_json::{Value, json};
 use tower::ServiceExt;
+
+pub async fn auth_setup(app: Router) -> Value {
+    let register_response =
+        get_register_response(app.clone(), "test@email.com", "newPassword@123").await;
+    assert_eq!(register_response.status(), StatusCode::CREATED);
+
+    let login_response = get_login_response(app.clone(), "test@email.com", "newPassword@123").await;
+    assert_eq!(login_response.status(), StatusCode::OK);
+
+    response_deserialize(login_response).await
+}
 
 pub async fn get_register_response(app: Router, email: &str, password: &str) -> Response {
     app.oneshot(

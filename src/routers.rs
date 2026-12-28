@@ -46,11 +46,20 @@ pub async fn get_router(pool: Pool<Postgres>) -> Router {
         .await
         .expect("Failed to run migrations");
     let auth_service = new_auth_service(pool.clone());
+    let base_dir = PathBuf::from(env::var("STORAGE_DIR").unwrap_or_else(|_| String::from("data")));
+    let tmp_dir = base_dir.join("tmp");
+    let finish_dir = base_dir.join("finished");
+    tokio::fs::create_dir_all(&tmp_dir)
+        .await
+        .expect("Failed to create tmp dir");
+    tokio::fs::create_dir_all(&finish_dir)
+        .await
+        .expect("Failed to create finish dir");
     let upload_service = new_upload_service(
         pool,
         UploadStorage {
-            tmp_dir: (env::temp_dir()),
-            finish_dir: env::home_dir().unwrap_or_else(|| PathBuf::from(".")),
+            tmp_dir,
+            finish_dir,
         },
     );
     let state = AppState {
@@ -69,11 +78,19 @@ pub async fn test_router(pool: Pool<Postgres>) -> Router {
         .await
         .expect("Failed to run migrations");
     let auth_service = new_auth_service(pool.clone());
+    let tmp_dir = PathBuf::from("test-data/tmp");
+    let finish_dir = PathBuf::from("test-data/finished");
+    tokio::fs::create_dir_all(&tmp_dir)
+        .await
+        .expect("Failed to create test tmp dir");
+    tokio::fs::create_dir_all(&finish_dir)
+        .await
+        .expect("Failed to create test finish dir");
     let upload_service = new_upload_service(
         pool,
         UploadStorage {
-            tmp_dir: PathBuf::from("test-data/tmp"),
-            finish_dir: PathBuf::from("test-data/finished"),
+            tmp_dir,
+            finish_dir,
         },
     );
     let state = AppState {
