@@ -1,5 +1,5 @@
 use crate::authorization::jwt::{self, JWTError, decode_jwt, encode_jwt};
-use crate::authorization::repo::{RepoError, SQLiteAuthRepo, new_sqlite_auth_repo};
+use crate::authorization::repo::{PostgresAuthRepo, RepoError, new_postgres_auth_repo};
 use argon2::{
     Argon2,
     password_hash::{PasswordHash, PasswordHasher, PasswordVerifier},
@@ -7,19 +7,19 @@ use argon2::{
 use password_hash::SaltString;
 use rand_core::OsRng;
 use sha2::{Digest, Sha256};
-use sqlx::SqlitePool;
+use sqlx::PgPool;
 use thiserror::Error;
 
 use crate::authorization::service::AuthError::{InvalidCredentials, InvalidRefreshToken};
 use serde::Serialize;
 
 pub struct AuthService {
-    pub repo: SQLiteAuthRepo,
+    pub repo: PostgresAuthRepo,
 }
 
-pub fn new_auth_service(pool: SqlitePool) -> AuthService {
+pub fn new_auth_service(pool: PgPool) -> AuthService {
     AuthService {
-        repo: new_sqlite_auth_repo(pool),
+        repo: new_postgres_auth_repo(pool),
     }
 }
 
@@ -65,8 +65,9 @@ impl AuthService {
         let access_token = encode_jwt(&user_id, 15 * 60, jwt::TokenType::AccessToken)?;
         let refresh_token = encode_jwt(&user_id, 7 * 24 * 60 * 60, jwt::TokenType::RefreshToken)?;
         let hashed_refresh_token = hex::encode(Sha256::digest(refresh_token.as_bytes()));
+        let uid = uuid::Uuid::parse_str(user_id.as_str()).map_err(|_| AuthError::InvalidCredentials)?;
         self.repo
-            .add_refresh_token(&hashed_refresh_token, &user_id)
+            .add_refresh_token(&hashed_refresh_token, uid)
             .await?;
 
         Ok(JWTTokens {
@@ -88,9 +89,10 @@ impl AuthService {
             encode_jwt(&user_id, 7 * 24 * 60 * 60, jwt::TokenType::RefreshToken)?;
         let new_hashed_refresh_token = hex::encode(Sha256::digest(new_refresh_token.as_bytes()));
 
+        let uid = uuid::Uuid::parse_str(user_id.as_str()).map_err(|_| AuthError::InvalidCredentials)?;
         match self
             .repo
-            .rotate_refresh_token(&user_id, &hashed_refresh_token, &new_hashed_refresh_token)
+            .rotate_refresh_token(uid,&hashed_refresh_token, &new_hashed_refresh_token)
             .await?
         {
             0 => Err(InvalidRefreshToken),

@@ -1,52 +1,19 @@
 use axum::Router;
-use axum::body::to_bytes;
 use axum::http::{Response, StatusCode};
 use axum::{
     body::Body,
     http::{Request, header},
 };
-use serde_json::Value;
+use sqlx::PgPool;
 use tower::ServiceExt;
 
-use crate::routers::get_test_router;
+use crate::routers::get_router;
+use crate::tests::shared_utils::{get_login_response, get_register_response, response_deserialize};
 
-async fn get_register_response(app: Router, email: &str, password: &str) -> Response<Body> {
-    
-    app
-        .oneshot(
-            Request::post("/users/register")
-                .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from(
-                    serde_json::json!(
-                            {"email": email,"password":password})
-                    .to_string(),
-                ))
-                .unwrap(),
-        )
-        .await
-        .unwrap()
-}
 
-async fn get_login_response(app: Router, email: &str, password: &str) -> Response<Body> {
-    
-    app
-        .oneshot(
-            Request::post("/users/login")
-                .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from(
-                    serde_json::json!(
-                            {"email": email ,"password": password })
-                    .to_string(),
-                ))
-                .unwrap(),
-        )
-        .await
-        .unwrap()
-}
-
-#[tokio::test]
-async fn test_register() {
-    let app = get_test_router().await;
+#[sqlx::test]
+async fn test_register(pool: PgPool) {
+    let app = get_router(pool).await;
 
     let register_response =
         get_register_response(app.clone(), "test@email.com", "newPassword@123").await;
@@ -57,9 +24,10 @@ async fn test_register() {
     assert_eq!(re_register_response.status(), StatusCode::CONFLICT);
 }
 
-#[tokio::test]
-async fn test_login() {
-    let app = get_test_router().await;
+
+#[sqlx::test]
+async fn test_login(pool: PgPool) {
+    let app = get_router(pool).await;
 
     let register_response =
         get_register_response(app.clone(), "test@email.com", "newPassword@123").await;
@@ -80,14 +48,6 @@ async fn test_login() {
     assert_eq!(fail_login_email_response.status(), StatusCode::UNAUTHORIZED);
 }
 
-async fn response_deserialize(res: Response<Body>) -> Value {
-    let body_bytes = to_bytes(res.into_body(), usize::MAX)
-        .await
-        .expect("Failed to read response body");
-
-    serde_json::from_slice(&body_bytes).expect("Failed to deserialize JSON response")
-}
-
 async fn get_rotate_response(
     app: Router,
     access_token: &str,
@@ -99,21 +59,20 @@ async fn get_rotate_response(
     })
     .to_string();
 
-    
-    app
-        .oneshot(
-            Request::post("/users/rotate")
-                .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from(payload))
-                .unwrap(),
-        )
-        .await
-        .unwrap()
+    app.oneshot(
+        Request::post("/users/rotate")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(payload))
+            .unwrap(),
+    )
+    .await
+    .unwrap()
 }
 
-#[tokio::test]
-async fn test_rotate() {
-    let app = get_test_router().await;
+
+#[sqlx::test]
+async fn test_rotate(pool: PgPool) {
+    let app = get_router(pool).await;
 
     let register_response =
         get_register_response(app.clone(), "test@email.com", "newPassword@123").await;
