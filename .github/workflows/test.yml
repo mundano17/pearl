@@ -11,12 +11,12 @@ env:
   DATABASE_URL: postgres://postgres:postgres@localhost:5432/pearl_test
   JWT_SECRET_KEY: test-jwt-secret-key
   INITIAL_MASTER_KEY: test-master-key-for-ci
-  STORAGE_DIR: ${{ runner.temp }}/pearl-data
 
 jobs:
   build:
     runs-on: ubuntu-latest
-
+    env:
+      STORAGE_DIR: ${{ runner.temp }}/pearl-data
     services:
       postgres:
         image: postgres
