@@ -11,12 +11,12 @@ env:
   DATABASE_URL: postgres://postgres:postgres@localhost:5432/pearl_test
   JWT_SECRET_KEY: test-jwt-secret-key
   INITIAL_MASTER_KEY: test-master-key-for-ci
-  STORAGE_DIR: ${{ runner.temp }}/pearl-data
 
 jobs:
   build:
     runs-on: ubuntu-latest
-
+    env:
+      STORAGE_DIR: /tmp/pearl-data
     services:
       postgres:
         image: postgres
@@ -35,7 +35,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install sqlx-cli
-        uses: taiki-e/install-action@sqlx-cli
+        uses: taiki-e/install-action@v2
+        with:
+          tool: sqlx-cli
       - name: create database and run migrations
         run: sqlx database create && sqlx migrate run
       - name: Build
