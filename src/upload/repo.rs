@@ -1,4 +1,5 @@
 use crate::upload::service::UploadStatus;
+use axum::http::status;
 use sqlx::{PgPool, query};
 use thiserror::Error;
 
@@ -23,6 +24,13 @@ pub enum ChunkInsertion {
     AlreadyExists,
     Conflict,
     Inserted,
+}
+
+#[derive(Debug, PartialEq)]
+pub enum FinishClaim {
+    Acquired,
+    AlreadyCompleted,
+    NotActive(String),
 }
 
 impl PostgresUploadRepo {
@@ -55,15 +63,19 @@ impl PostgresUploadRepo {
         upload_id: uuid::Uuid,
         user_id: uuid::Uuid,
     ) -> Result<(), RepoError> {
-        query!(
-            "UPDATE UPLOAD SET status = $1 WHERE user_id = $2 AND upload_id = $3",
+        let res = query!(
+            "UPDATE UPLOAD SET status = $1 WHERE user_id = $2 AND upload_id = $3 AND status = $4",
             UploadStatus::Cancelled.as_str(),
             user_id,
-            upload_id
+            upload_id,
+            UploadStatus::Active.as_str()
         )
         .execute(&self.pool)
         .await?;
 
+        if res.rows_affected() == 0 {
+            return Err(RepoError::RecordNotFound);
+        }
         Ok(())
     }
 
@@ -124,13 +136,22 @@ impl PostgresUploadRepo {
         }
     }
 
-    pub async fn get_file_size(&self, upload_id: uuid::Uuid) -> Result<i64, RepoError> {
+    pub async fn get_file_size(
+        &self,
+        upload_id: uuid::Uuid,
+        user_id: uuid::Uuid,
+    ) -> Result<i64, RepoError> {
         let rec = sqlx::query!(
-            "SELECT filesize FROM upload WHERE upload_id = $1",
-            &upload_id
+            "SELECT filesize FROM upload WHERE upload_id = $1 AND user_id = $2",
+            &upload_id,
+            &user_id
         )
         .fetch_one(&self.pool)
-        .await?;
+        .await
+        .map_err(|err| match err {
+            sqlx::Error::RowNotFound => RepoError::RecordNotFound,
+            _ => RepoError::InternalRepoError(err),
+        })?;
 
         Ok(rec.filesize)
     }
@@ -160,24 +181,85 @@ impl PostgresUploadRepo {
         Ok((rec.count.unwrap_or(0)) as i64)
     }
 
-    pub async fn get_upload_status(&self, upload_id: uuid::Uuid) -> Result<String, RepoError> {
-        let rec = sqlx::query!("SELECT status FROM upload WHERE upload_id = $1", &upload_id)
-            .fetch_one(&self.pool)
-            .await?;
+    pub async fn get_upload_status(
+        &self,
+        upload_id: uuid::Uuid,
+        user_id: uuid::Uuid,
+        exec: &mut sqlx::PgConnection,
+    ) -> Result<String, RepoError> {
+        let rec = sqlx::query!(
+            "SELECT status FROM upload WHERE upload_id = $1 AND user_id = $2 FOR UPDATE",
+            &upload_id,
+            &user_id
+        )
+        .fetch_one(&mut *exec)
+        .await?;
 
         Ok(rec.status)
     }
 
-    pub async fn set_upload_status_to_finish(
+    pub async fn get_salt_and_status(
+        &self,
+        upload_id: uuid::Uuid,
+        user_id: uuid::Uuid,
+    ) -> Result<(Vec<u8>, String), RepoError> {
+        let rec = sqlx::query!(
+            "SELECT salt, status FROM upload WHERE upload_id = $1 AND user_id = $2",
+            &upload_id,
+            &user_id
+        )
+        .fetch_one(&self.pool)
+        .await?;
+
+        Ok((rec.salt, rec.status))
+    }
+
+    pub async fn get_upload_info_and_set_status_to_finishing(
+        &self,
+        upload_id: uuid::Uuid,
+        user_id: uuid::Uuid,
+        executor: &mut sqlx::PgConnection,
+    ) -> Result<Option<(String, String, i64, String, Vec<u8>)>, RepoError> {
+        let rec = sqlx::query!(
+            "UPDATE upload SET status = $1 WHERE upload_id = $2 AND user_id = $3 AND status = $4 RETURNING filehash, filename, filesize, status, salt",
+            UploadStatus::Finishing.as_str(),
+            &upload_id,
+            &user_id,
+            UploadStatus::Active.as_str()
+        )
+            .fetch_optional(&mut *executor)
+        .await?;
+
+        Ok(rec.map(|r| (r.filehash, r.filename, r.filesize, r.status, r.salt)))
+    }
+
+    pub async fn get_upload_info(
+        &self,
+        upload_id: uuid::Uuid,
+        user_id: uuid::Uuid,
+    ) -> Result<(String, String, i64, Vec<u8>), RepoError> {
+        let rec = sqlx::query!(
+            "SELECT filehash, filename, filesize, salt FROM upload WHERE upload_id = $1 AND user_id = $2",
+            &upload_id,
+            &user_id
+        )
+        .fetch_one(&self.pool)
+        .await?;
+
+        Ok((rec.filehash, rec.filename, rec.filesize, rec.salt))
+    }
+
+    pub async fn set_upload_status_to_active(
         &self,
         upload_id: uuid::Uuid,
         user_id: uuid::Uuid,
     ) -> Result<(), RepoError> {
         sqlx::query!(
-            "UPDATE upload SET status = $1 WHERE upload_id = $2 AND user_id = $3",
-            UploadStatus::Finishing.as_str(),
+            "UPDATE upload SET status = $1 WHERE upload_id = $2 AND user_id = $3 AND status = $4",
+            UploadStatus::Active.as_str(),
             &upload_id,
-            &user_id
+            &user_id,
+            UploadStatus::Finishing.as_str()
         )
         .execute(&self.pool)
         .await?;
@@ -185,18 +267,57 @@ impl PostgresUploadRepo {
         Ok(())
     }
 
+    pub async fn set_upload_status_to_finishing(
+        &self,
+        upload_id: uuid::Uuid,
+        user_id: uuid::Uuid,
+        exec: &mut sqlx::PgConnection,
+    ) -> Result<FinishClaim, RepoError> {
+        let res = sqlx::query!(
+            "UPDATE upload SET status = $1 WHERE upload_id = $2 AND user_id = $3 AND status = $4 RETURNING status",
+            UploadStatus::Finishing.as_str(),
+            &upload_id,
+            &user_id,
+            UploadStatus::Active.as_str()
+        )
+        .fetch_optional(&mut *exec)
+        .await?;
+
+        match res {
+            Some(_) => Ok(FinishClaim::Acquired),
+            None => {
+                let rec = sqlx::query!(
+                    "SELECT status FROM upload WHERE upload_id = $1 AND user_id = $2",
+                    &upload_id,
+                    &user_id
+                )
+                .fetch_optional(&mut *exec)
+                .await?
+                .ok_or(RepoError::RecordNotFound)?;
+
+                if rec.status == UploadStatus::Completed.as_str() {
+                    Ok(FinishClaim::AlreadyCompleted)
+                } else {
+                    Ok(FinishClaim::NotActive(rec.status))
+                }
+            }
+        }
+    }
+
     pub async fn set_upload_status_to_completed(
         &self,
         upload_id: uuid::Uuid,
         user_id: uuid::Uuid,
+        exec: &mut sqlx::PgConnection,
     ) -> Result<(), RepoError> {
         sqlx::query!(
-            "UPDATE upload SET status = $1 WHERE upload_id = $2 AND user_id = $3",
+            "UPDATE upload SET status = $1 WHERE upload_id = $2 AND user_id = $3 AND status = $4",
             UploadStatus::Completed.as_str(),
             &upload_id,
-            &user_id
+            &user_id,
+            UploadStatus::Finishing.as_str()
         )
-        .execute(&self.pool)
+        .execute(&mut *exec)
         .await?;
 
         Ok(())

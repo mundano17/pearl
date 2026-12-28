@@ -9,4 +9,5 @@ rust_out/
 *.env
 .DS_Store
 .idea/
-test-output/
+test-data/
+data/
