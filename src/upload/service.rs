@@ -1,4 +1,6 @@
 use crate::tx_manager;
+use crate::utils::UtilsError::{ChaCha20Error, InvalidChunkLength};
+use crate::utils::{Storage, decrypt, get_derived_key};
 use crate::{
     tx_manager::TxError::{self},
     upload::repo::{
@@ -10,25 +12,17 @@ use chacha20poly1305::{
     aead::{Aead, Generate},
 };
 use core::fmt::{self};
-use hkdf::Hkdf;
 use hmac::KeyInit;
 use password_hash::SaltString;
 use rand_core::OsRng;
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 use std::path::Path;
-use std::path::PathBuf;
 use thiserror::Error;
 use tokio::fs::rename;
 use uuid::Uuid;
 
 const MAX_CHUNK_SIZE: u64 = 500 * 1024;
-const NONCE_LEN: usize = 12;
-
-pub struct UploadStorage {
-    pub tmp_dir: PathBuf,
-    pub finish_dir: PathBuf,
-}
 
 #[derive(Debug)]
 pub enum UploadStatus {
@@ -41,10 +35,10 @@ pub enum UploadStatus {
 pub struct UploadService {
     pub repo: PostgresUploadRepo,
     pub txmanager: tx_manager::TxManager,
-    pub storage: UploadStorage,
+    pub storage: Storage,
 }
 
-pub fn new_upload_service(pool: PgPool, storage: UploadStorage) -> UploadService {
+pub fn new_upload_service(pool: PgPool, storage: Storage) -> UploadService {
     UploadService {
         repo: new_postgres_upload_repo(pool.clone()),
         txmanager: tx_manager::new(pool),
@@ -57,7 +51,7 @@ pub enum UploadError {
     // 500
     #[error("Repository error: {0}")]
     Repository(#[from] RepoError),
-    #[error("chacha20 encryption error")]
+    #[error("chacha20 error")]
     ChaCha20Error,
     #[error("file insertion error {0}")]
     FileInsertionError(#[from] std::io::Error),
@@ -158,17 +152,6 @@ impl UploadService {
         Ok(())
     }
 
-    async fn get_derived_key(&self, salt: &[u8]) -> [u8; 32] {
-        let ikm = std::env::var("INITIAL_MASTER_KEY")
-            .expect("add the master key in the env")
-            .into_bytes();
-        let hk = Hkdf::<Sha256>::new(Some(salt), &ikm);
-        let mut okm = [0u8; 32];
-        hk.expand(b"chunk_data", &mut okm)
-            .expect("32 is a valid length for Sha256 to output");
-        okm
-    }
-
     async fn encrypt_chunk(
         &self,
         chunk_data: &[u8],
@@ -180,7 +163,7 @@ impl UploadService {
             return Err(UploadError::InvalidChunkHash);
         }
 
-        let okm = self.get_derived_key(salt).await;
+        let okm = get_derived_key(salt).await;
         let nonce = Nonce::generate();
         let cipher = ChaCha20Poly1305::new((&okm).into());
 
@@ -284,23 +267,6 @@ impl UploadService {
         Ok(())
     }
 
-    pub async fn decrypt(
-        &self,
-        key: &[u8; 32],
-        encrypted_chunk: &[u8],
-    ) -> Result<Vec<u8>, UploadError> {
-        let Some((nonce_bytes, ciphertext)) = encrypted_chunk.split_first_chunk::<NONCE_LEN>()
-        else {
-            return Err(UploadError::InvalidChunkLength);
-        };
-
-        let cipher = ChaCha20Poly1305::new(key.into());
-        let plaintext = cipher
-            .decrypt(nonce_bytes.into(), ciphertext)
-            .map_err(|_| UploadError::ChaCha20Error)?;
-
-        Ok(plaintext)
-    }
     pub async fn verify_file_integrity(
         &self,
         upload_id: &str,
@@ -308,14 +274,17 @@ impl UploadService {
         target_hash: &str,
         salt: &[u8],
     ) -> Result<(), UploadError> {
-        let key = self.get_derived_key(salt).await;
+        let key = get_derived_key(salt).await;
         let mut hasher = Sha256::new();
         let dir = self.storage.tmp_dir.join(upload_id);
 
         for chunk_id in 0..chunk_count {
             let path = dir.join(chunk_id.to_string());
             let encrypted_chunk = tokio::fs::read(&path).await?;
-            let plaintext = self.decrypt(&key, &encrypted_chunk).await?;
+            let plaintext = decrypt(&key, &encrypted_chunk).await.map_err(|e| match e {
+                InvalidChunkLength => UploadError::InvalidChunkLength,
+                ChaCha20Error => UploadError::ChaCha20Error,
+            })?;
             hasher.update(&plaintext);
         }
 
@@ -362,13 +331,13 @@ impl UploadService {
             FinishClaim::NotActive(status) => return Err(UploadError::InactiveStatus(status)),
         }
 
+        let no_of_chunks = self.repo.get_chunk_count(up_id).await? as i64;
         let file_integrity_res = async {
             let target_no_of_chunks = (size as u64).div_ceil(MAX_CHUNK_SIZE);
-            let no_of_chunks = self.repo.get_chunk_count(up_id).await? as u64;
-            if no_of_chunks != target_no_of_chunks {
+            if no_of_chunks as u64 != target_no_of_chunks {
                 return Err(UploadError::InvalidChunkCount);
             }
-            self.verify_file_integrity(upload_id, no_of_chunks, &hash, &salt)
+            self.verify_file_integrity(upload_id, no_of_chunks as u64, &hash, &salt)
                 .await?;
             Ok(())
         }
@@ -384,8 +353,10 @@ impl UploadService {
         let tx_res = self
             .txmanager
             .run(async |tx| -> Result<(), UploadError> {
-                let (ref_count, metadata_id) =
-                    self.repo.upsert_metadata(tx, u_id, &hash, &salt).await?;
+                let (ref_count, metadata_id) = self
+                    .repo
+                    .upsert_metadata(tx, u_id, &hash, &salt, no_of_chunks)
+                    .await?;
                 if ref_count == 1 {
                     let src = self.storage.tmp_dir.join(upload_id);
                     let dest = self.storage.finish_dir.join(metadata_id.to_string());

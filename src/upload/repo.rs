@@ -328,12 +328,14 @@ impl PostgresUploadRepo {
         user_id: uuid::Uuid,
         filehash: &str,
         salt: &[u8],
+        chunk_count: i64,
     ) -> Result<(i32, uuid::Uuid), RepoError> {
         let rec = sqlx::query!(
-        "INSERT INTO metadata (user_id, file_hash, ref_count, salt) VALUES ($1, $2, 1, $3) ON CONFLICT (user_id, file_hash) DO UPDATE SET ref_count = metadata.ref_count + 1 RETURNING metadata.ref_count,metadata.id",
+        "INSERT INTO metadata (user_id, file_hash, ref_count, salt, chunk_count) VALUES ($1, $2, 1, $3, $4) ON CONFLICT (user_id, file_hash) DO UPDATE SET ref_count = metadata.ref_count + 1 RETURNING metadata.ref_count,metadata.id",
             &user_id,
             filehash,
-            salt
+            salt,
+            chunk_count
         ).fetch_one(&mut *exec).await?;
 
         Ok((rec.ref_count, rec.id))
