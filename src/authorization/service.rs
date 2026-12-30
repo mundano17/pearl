@@ -65,7 +65,8 @@ impl AuthService {
         let access_token = encode_jwt(&user_id, 15 * 60, jwt::TokenType::AccessToken)?;
         let refresh_token = encode_jwt(&user_id, 7 * 24 * 60 * 60, jwt::TokenType::RefreshToken)?;
         let hashed_refresh_token = hex::encode(Sha256::digest(refresh_token.as_bytes()));
-        let uid = uuid::Uuid::parse_str(user_id.as_str()).map_err(|_| AuthError::InvalidCredentials)?;
+        let uid =
+            uuid::Uuid::parse_str(user_id.as_str()).map_err(|_| AuthError::InvalidCredentials)?;
         self.repo
             .add_refresh_token(&hashed_refresh_token, uid)
             .await?;
@@ -89,10 +90,11 @@ impl AuthService {
             encode_jwt(&user_id, 7 * 24 * 60 * 60, jwt::TokenType::RefreshToken)?;
         let new_hashed_refresh_token = hex::encode(Sha256::digest(new_refresh_token.as_bytes()));
 
-        let uid = uuid::Uuid::parse_str(user_id.as_str()).map_err(|_| AuthError::InvalidCredentials)?;
+        let uid =
+            uuid::Uuid::parse_str(user_id.as_str()).map_err(|_| AuthError::InvalidCredentials)?;
         match self
             .repo
-            .rotate_refresh_token(uid,&hashed_refresh_token, &new_hashed_refresh_token)
+            .rotate_refresh_token(uid, &hashed_refresh_token, &new_hashed_refresh_token)
             .await?
         {
             0 => Err(InvalidRefreshToken),

@@ -20,6 +20,7 @@ use crate::{
     },
     delete::{handlers::delete_file, service::new_delete_service},
     download::{handlers::download_file, service::new_download_service},
+    search::{handlers::search_file, service::new_search_service},
     upload::{
         handlers::{add_chunk, cancel_upload, finish_upload, init_upload},
         service::new_upload_service,
@@ -52,6 +53,12 @@ pub fn get_download_router() -> Router<AppState> {
 pub fn get_delete_router() -> Router<AppState> {
     Router::new()
         .route("/delete/{file_id}", post(delete_file))
+        .layer(middleware::from_fn(auth_middleware))
+}
+
+pub fn get_search_router() -> Router<AppState> {
+    Router::new()
+        .route("/search/", post(search_file))
         .layer(middleware::from_fn(auth_middleware))
 }
 
@@ -103,28 +110,34 @@ pub async fn get_router(pool: Pool<Postgres>) -> Router {
         delete_bg_service.bg_delete_blob_job(receiver).await;
     });
     let delete_service = new_delete_service(pool.clone(), sender.clone());
+    let search_service = new_search_service(pool.clone());
 
     let state = AppState {
         auth: Arc::new(auth_service),
         upload: Arc::new(upload_service),
         download: Arc::new(download_service),
         delete: Arc::new(delete_service),
+        search: Arc::new(search_service),
     };
 
     let auth = get_auth_router();
     let upload = get_upload_router();
     let download = get_download_router();
     let delete = get_delete_router();
+    let search = get_search_router();
     Router::new()
         .merge(auth)
         .merge(upload)
         .merge(download)
         .merge(delete)
+        .merge(search)
         .with_state(state)
 }
 
 #[cfg(test)]
 pub async fn test_router(pool: Pool<Postgres>) -> Router {
+    use crate::search::service::new_search_service;
+
     sqlx::migrate!("./migrations")
         .run(&pool)
         .await
@@ -170,22 +183,28 @@ pub async fn test_router(pool: Pool<Postgres>) -> Router {
     });
     let delete_service = new_delete_service(pool.clone(), sender.clone());
 
+    let search_service = new_search_service(pool.clone());
+
     let state = AppState {
         auth: Arc::new(auth_service),
         upload: Arc::new(upload_service),
         download: Arc::new(download_service),
         delete: Arc::new(delete_service),
+        search: Arc::new(search_service),
     };
 
     let auth = get_auth_router();
     let upload = get_upload_router();
     let download = get_download_router();
     let delete = get_delete_router();
+    let search = get_search_router();
+
     Router::new()
         .merge(auth)
         .merge(upload)
         .merge(download)
         .merge(delete)
+        .merge(search)
         .with_state(state)
 }
 

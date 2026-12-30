@@ -19,7 +19,7 @@ jobs:
       STORAGE_DIR: /tmp/pearl-data
     services:
       postgres:
-        image: postgres
+        image: postgres:19-alpine
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -34,14 +34,13 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
       - name: Install sqlx-cli
         uses: taiki-e/install-action@v2
         with:
           tool: sqlx-cli
       - name: create database and run migrations
         run: sqlx database create && sqlx migrate run
-      - name: Build
-        run: cargo build --verbose
       - name: Run tests
         run: mkdir -p test-data && cargo test --verbose
       - name: Run clippy

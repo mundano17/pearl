@@ -1,4 +1,4 @@
-use sqlx::{error::ErrorKind };
+use sqlx::error::ErrorKind;
 use sqlx::postgres::PgPool;
 use thiserror::Error;
 
@@ -14,7 +14,7 @@ pub struct PostgresAuthRepo {
     pool: PgPool,
 }
 
-pub fn new_postgres_auth_repo(pool:PgPool) -> PostgresAuthRepo {
+pub fn new_postgres_auth_repo(pool: PgPool) -> PostgresAuthRepo {
     PostgresAuthRepo { pool }
 }
 
@@ -77,7 +77,10 @@ impl PostgresAuthRepo {
         Ok(row.user_id.to_string())
     }
 
-    pub async fn get_refresh_token(&self, user_id: uuid::Uuid) -> Result<Option<String>, RepoError> {
+    pub async fn get_refresh_token(
+        &self,
+        user_id: uuid::Uuid,
+    ) -> Result<Option<String>, RepoError> {
         let row = sqlx::query!(
             "SELECT hashed_refresh_token FROM USERS WHERE user_id = $1",
             user_id,
