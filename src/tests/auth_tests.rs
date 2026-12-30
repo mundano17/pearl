@@ -10,7 +10,6 @@ use tower::ServiceExt;
 use crate::routers::get_router;
 use crate::tests::shared_utils::{get_login_response, get_register_response, response_deserialize};
 
-
 #[sqlx::test]
 async fn test_register(pool: PgPool) {
     let app = get_router(pool).await;
@@ -23,7 +22,6 @@ async fn test_register(pool: PgPool) {
         get_register_response(app, "test@email.com", "newPassword@123").await;
     assert_eq!(re_register_response.status(), StatusCode::CONFLICT);
 }
-
 
 #[sqlx::test]
 async fn test_login(pool: PgPool) {
@@ -68,7 +66,6 @@ async fn get_rotate_response(
     .await
     .unwrap()
 }
-
 
 #[sqlx::test]
 async fn test_rotate(pool: PgPool) {
