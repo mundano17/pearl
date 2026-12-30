@@ -1,0 +1,79 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE upload SET status = $1 WHERE upload_id = $2 AND user_id = $3 AND status = $4 RETURNING filehash, filename, filesize, status, salt",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "filehash",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "upload",
+            "name": "filehash"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "filename",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "upload",
+            "name": "filename"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "filesize",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "upload",
+            "name": "filesize"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "status",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "upload",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "salt",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "upload",
+            "name": "salt"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "f1967343fffbc168407156c306db3b20be224f83141efe69be313e54e6d39571"
+}

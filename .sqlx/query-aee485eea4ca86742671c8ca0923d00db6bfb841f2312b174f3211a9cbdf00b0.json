@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT chunk_hash FROM UPLOAD_CHUNK_TABLE WHERE chunk_id = $1 AND upload_id = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "chunk_hash",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "upload_chunk_table",
+            "name": "chunk_hash"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "aee485eea4ca86742671c8ca0923d00db6bfb841f2312b174f3211a9cbdf00b0"
+}

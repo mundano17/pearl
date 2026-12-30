@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO UPLOAD_CHUNK_TABLE(upload_id,chunk_id,chunk_hash) VALUES ($1,$2,$3) ON CONFLICT(upload_id,chunk_id) DO NOTHING RETURNING chunk_hash",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "chunk_hash",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "upload_chunk_table",
+            "name": "chunk_hash"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "79483f3c82e07532b6feaf531b934766d833cdac594b42c207ae47a518f24246"
+}

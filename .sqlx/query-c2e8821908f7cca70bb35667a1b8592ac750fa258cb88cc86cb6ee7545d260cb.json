@@ -1,0 +1,43 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO metadata (user_id, file_hash, ref_count, salt, chunk_count) VALUES ($1, $2, 1, $3, $4) ON CONFLICT (user_id, file_hash) DO UPDATE SET ref_count = metadata.ref_count + 1 RETURNING metadata.ref_count,metadata.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "ref_count",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "metadata",
+            "name": "ref_count"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "metadata",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Varchar",
+        "Bytea",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "c2e8821908f7cca70bb35667a1b8592ac750fa258cb88cc86cb6ee7545d260cb"
+}

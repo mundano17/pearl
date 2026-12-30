@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE USERS SET hashed_refresh_token = $1 WHERE user_id = $2 AND hashed_refresh_token = $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c786fc679ae1d282c8e379b2e2d68014007c67877b48b6e4a3ccfd04020738c8"
+}

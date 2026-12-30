@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT salt, chunk_count FROM metadata WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "salt",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "metadata",
+            "name": "salt"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "chunk_count",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "metadata",
+            "name": "chunk_count"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "cc6568ae1b26941e4942cdf22c453999a82ca383c54643fe16e506d60e79ae29"
+}

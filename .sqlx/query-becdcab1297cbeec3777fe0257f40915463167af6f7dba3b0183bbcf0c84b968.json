@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE upload SET status = $1 WHERE upload_id = $2 AND user_id = $3 AND status = $4",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "becdcab1297cbeec3777fe0257f40915463167af6f7dba3b0183bbcf0c84b968"
+}

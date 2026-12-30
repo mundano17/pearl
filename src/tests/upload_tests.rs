@@ -16,7 +16,7 @@ use tokio::fs::File;
 use tokio::io::{self, AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 use tower::ServiceExt;
 
-use crate::routers::{get_router, test_router};
+use crate::routers::{test_router};
 use crate::tests::shared_utils::{auth_setup, response_deserialize};
 
 async fn upload_setup_body(app: Router, acc_tok: &str, json_body: String) -> Value {
@@ -37,7 +37,7 @@ async fn upload_setup_body(app: Router, acc_tok: &str, json_body: String) -> Val
 
 #[sqlx::test]
 async fn get_init_response(pool: PgPool) {
-    let app = get_router(pool.clone()).await;
+    let app = test_router(pool.clone()).await;
     let tokens = auth_setup(app.clone()).await;
     let acc_tok = tokens["access_token"].as_str().unwrap_or("");
     let res = upload_setup_body(
@@ -64,7 +64,7 @@ async fn get_init_response(pool: PgPool) {
 
 #[sqlx::test]
 async fn get_cancel_response(pool: PgPool) {
-    let app = get_router(pool).await;
+    let app = test_router(pool).await;
     let tokens = auth_setup(app.clone()).await;
     let acc_tok = tokens["access_token"].as_str().unwrap_or("");
     let res = upload_setup_body(
@@ -160,7 +160,7 @@ async fn send_chunk_request(
 
 #[sqlx::test]
 async fn chunk_serial_test(pool: PgPool) {
-    let app = get_router(pool).await;
+    let app = test_router(pool).await;
     let tokens = auth_setup(app.clone()).await;
     let acc_tok = tokens["access_token"].as_str().unwrap_or("");
 
@@ -228,7 +228,7 @@ async fn chunk_serial_test(pool: PgPool) {
 
 #[sqlx::test]
 async fn chunk_parallel_test(pool: PgPool) {
-    let app = get_router(pool).await;
+    let app = test_router(pool).await;
     let tokens = auth_setup(app.clone()).await;
     let acc_tok = tokens["access_token"].as_str().unwrap_or("");
 

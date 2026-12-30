@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE metadata SET ref_count = ref_count - 1 WHERE user_id = $1 AND file_hash = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b872c9609eb70109805fe862f172eee730fe647e88cf030fbfc8f45648b62a48"
+}

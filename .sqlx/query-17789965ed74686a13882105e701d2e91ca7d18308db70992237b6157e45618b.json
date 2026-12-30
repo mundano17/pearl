@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT ref_count FROM metadata WHERE user_id = $1 AND file_hash = $2 FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "ref_count",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "metadata",
+            "name": "ref_count"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "17789965ed74686a13882105e701d2e91ca7d18308db70992237b6157e45618b"
+}

@@ -7,16 +7,26 @@ use axum::{
 use sqlx::PgPool;
 use tower::ServiceExt;
 
-use crate::routers::get_router;
+use crate::routers::test_router;
 use crate::tests::shared_utils::{get_login_response, get_register_response, response_deserialize};
 
 #[sqlx::test]
 async fn test_register(pool: PgPool) {
-    let app = get_router(pool).await;
+    let app = test_router(pool.clone()).await;
 
     let register_response =
         get_register_response(app.clone(), "test@email.com", "newPassword@123").await;
     assert_eq!(register_response.status(), StatusCode::CREATED);
+
+    let rec = sqlx::query!(
+        "SELECT COUNT(*) FROM users WHERE email = $1",
+        "test@email.com"
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    assert_eq!(rec.count.unwrap(), 1);
 
     let re_register_response =
         get_register_response(app, "test@email.com", "newPassword@123").await;
@@ -25,7 +35,7 @@ async fn test_register(pool: PgPool) {
 
 #[sqlx::test]
 async fn test_login(pool: PgPool) {
-    let app = get_router(pool).await;
+    let app = test_router(pool).await;
 
     let register_response =
         get_register_response(app.clone(), "test@email.com", "newPassword@123").await;
@@ -69,7 +79,7 @@ async fn get_rotate_response(
 
 #[sqlx::test]
 async fn test_rotate(pool: PgPool) {
-    let app = get_router(pool).await;
+    let app = test_router(pool).await;
 
     let register_response =
         get_register_response(app.clone(), "test@email.com", "newPassword@123").await;

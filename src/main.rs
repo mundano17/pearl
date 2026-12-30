@@ -31,6 +31,7 @@ async fn main() {
     dotenvy::dotenv().ok();
     let db_url = env::var("DATABASE_URL").expect("DATABASE_URL must be set");
     let api_url = env::var("API_URL").expect("API_URL must be set");
+    println!("Starting server at {}", api_url);
     let pool = PgPoolOptions::new()
         .max_connections(5)
         .connect(&db_url)

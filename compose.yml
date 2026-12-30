@@ -1,0 +1,45 @@
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./conf:/etc/caddy
+      - ./site:/srv
+      - caddy_data:/data
+      - caddy_config:/config
+
+  postgres:
+    image: postgres:19-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - postgres_data:/var/lib/postgresql
+
+  pearl:
+    image: pearl:latest
+    restart: unless-stopped
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      API_URL: 0.0.0.0:3000
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+      INITIAL_MASTER_KEY: ${INITIAL_MASTER_KEY}
+      STORAGE_DIR: /data
+    depends_on:
+      - postgres
+    volumes:
+      - pearl_data:/data
+volumes:
+  caddy_data:
+  caddy_config:
+  postgres_data:
+  pearl_data:
