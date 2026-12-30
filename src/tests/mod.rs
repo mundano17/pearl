@@ -1,4 +1,5 @@
 mod auth_tests;
+mod delete_tests;
 mod download_tests;
 pub mod shared_utils;
 mod upload_tests;
