@@ -1,6 +1,7 @@
 use std::{path::PathBuf, sync::Arc};
 
 use bytes::Bytes;
+use dashmap::DashMap;
 use futures::{Stream, stream};
 use thiserror::Error;
 use tokio::sync::{OwnedRwLockReadGuard, RwLock};
@@ -15,13 +16,13 @@ pub struct DownloadService {
     pub repo: PostgresDownloadRepo,
     pub txmanager: TxManager,
     pub storage: Storage,
-    pub lock: dashmap::DashMap<String, Arc<RwLock<()>>>,
+    pub lock: Arc<DashMap<String, Arc<RwLock<()>>>>,
 }
 
 pub fn new_download_service(
     pool: sqlx::PgPool,
     storage: Storage,
-    lock: dashmap::DashMap<String, Arc<RwLock<()>>>,
+    lock: Arc<DashMap<String, Arc<RwLock<()>>>>,
 ) -> DownloadService {
     DownloadService {
         repo: new_postgres_download_repo(pool.clone()),

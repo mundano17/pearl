@@ -80,6 +80,30 @@ pub async fn upload_bytes(
     file_row.id
 }
 
+pub async fn send_download(app: Router, acc_tok: &str, file_id: i32) -> Response {
+    app.oneshot(
+        Request::post(format!("/download/{}", file_id))
+            .header(header::AUTHORIZATION, format!("Bearer {}", acc_tok))
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await
+    .unwrap()
+}
+
+pub async fn send_delete(app: Router, acc_tok: &str, file_id: i32) -> StatusCode {
+    let res = app
+        .oneshot(
+            Request::post(format!("/delete/{}", file_id))
+                .header(header::AUTHORIZATION, format!("Bearer {}", acc_tok))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    res.status()
+}
+
 pub async fn auth_setup(app: Router) -> Value {
     let register_response =
         get_register_response(app.clone(), "test@email.com", "newPassword@123").await;

@@ -1,10 +1,9 @@
 use sqlx::PgPool;
+use thiserror::Error;
 
 pub struct PostgresDownloadRepo {
     pool: PgPool,
 }
-
-use thiserror::Error;
 
 #[derive(Error, Debug)]
 pub enum RepoError {

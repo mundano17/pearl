@@ -1,17 +1,22 @@
-mod authorization;
-mod download;
 mod routers;
-#[cfg(test)]
-mod tests;
 mod tx_manager;
+
+mod authorization;
+mod delete;
+mod download;
 mod upload;
 mod utils;
+
 use std::env;
 use std::sync::Arc;
+
+#[cfg(test)]
+mod tests;
 
 use sqlx::postgres::PgPoolOptions;
 
 use crate::authorization::service::AuthService;
+use crate::delete::service::DeleteService;
 use crate::download::service::DownloadService;
 use crate::upload::service::UploadService;
 
@@ -20,6 +25,7 @@ pub struct AppState {
     pub auth: Arc<AuthService>,
     pub upload: Arc<UploadService>,
     pub download: Arc<DownloadService>,
+    pub delete: Arc<DeleteService>,
 }
 
 #[tokio::main]
