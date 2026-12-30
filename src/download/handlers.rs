@@ -8,7 +8,11 @@ use axum::{
 use serde_json::json;
 use thiserror::Error;
 
-use crate::{AppState, download::service::DownloadError, routers::AuthenticatedUser};
+use crate::{
+    AppState,
+    download::{repo::RepoError, service::DownloadError},
+    routers::AuthenticatedUser,
+};
 
 #[derive(Error, Debug)]
 pub enum ApiError {
@@ -45,6 +49,9 @@ pub async fn download_file(
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response<Body> {
         let (status, message) = match &self {
+            ApiError::Download(DownloadError::Repository(RepoError::RecordNotFound)) => {
+                (StatusCode::NOT_FOUND, String::from("file not found"))
+            }
             ApiError::Download(
                 DownloadError::Repository(_)
                 | DownloadError::ChaCha20Error

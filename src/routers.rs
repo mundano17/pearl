@@ -18,6 +18,7 @@ use crate::{
         jwt,
         service::new_auth_service,
     },
+    delete::{handlers::delete_file, service::new_delete_service},
     download::{handlers::download_file, service::new_download_service},
     upload::{
         handlers::{add_chunk, cancel_upload, finish_upload, init_upload},
@@ -48,6 +49,12 @@ pub fn get_download_router() -> Router<AppState> {
         .layer(middleware::from_fn(auth_middleware))
 }
 
+pub fn get_delete_router() -> Router<AppState> {
+    Router::new()
+        .route("/delete/{file_id}", post(delete_file))
+        .layer(middleware::from_fn(auth_middleware))
+}
+
 pub async fn get_router(pool: Pool<Postgres>) -> Router {
     sqlx::migrate!("./migrations")
         .run(&pool)
@@ -74,7 +81,7 @@ pub async fn get_router(pool: Pool<Postgres>) -> Router {
         },
     );
 
-    let lock = dashmap::DashMap::new();
+    let lock = Arc::new(dashmap::DashMap::new());
     let download_service = new_download_service(
         pool.clone(),
         Storage {
@@ -84,19 +91,35 @@ pub async fn get_router(pool: Pool<Postgres>) -> Router {
         lock,
     );
 
+    let (sender, receiver) = tokio::sync::mpsc::unbounded_channel::<String>();
+    let delete_bg_service = crate::delete::bg_service::BgDeleteService::new(
+        Storage {
+            tmp_dir: tmp_dir.clone(),
+            finish_dir: finish_dir.clone(),
+        },
+        Arc::clone(&download_service.lock),
+    );
+    tokio::spawn(async move {
+        delete_bg_service.bg_delete_blob_job(receiver).await;
+    });
+    let delete_service = new_delete_service(pool.clone(), sender.clone());
+
     let state = AppState {
         auth: Arc::new(auth_service),
         upload: Arc::new(upload_service),
         download: Arc::new(download_service),
+        delete: Arc::new(delete_service),
     };
 
     let auth = get_auth_router();
     let upload = get_upload_router();
     let download = get_download_router();
+    let delete = get_delete_router();
     Router::new()
         .merge(auth)
         .merge(upload)
         .merge(download)
+        .merge(delete)
         .with_state(state)
 }
 
@@ -124,7 +147,7 @@ pub async fn test_router(pool: Pool<Postgres>) -> Router {
         },
     );
 
-    let lock = dashmap::DashMap::new();
+    let lock = Arc::new(dashmap::DashMap::new());
     let download_service = new_download_service(
         pool.clone(),
         Storage {
@@ -134,19 +157,35 @@ pub async fn test_router(pool: Pool<Postgres>) -> Router {
         lock,
     );
 
+    let (sender, receiver) = tokio::sync::mpsc::unbounded_channel::<String>();
+    let delete_bg_service = crate::delete::bg_service::BgDeleteService::new(
+        Storage {
+            tmp_dir: tmp_dir.clone(),
+            finish_dir: finish_dir.clone(),
+        },
+        Arc::clone(&download_service.lock),
+    );
+    tokio::spawn(async move {
+        delete_bg_service.bg_delete_blob_job(receiver).await;
+    });
+    let delete_service = new_delete_service(pool.clone(), sender.clone());
+
     let state = AppState {
         auth: Arc::new(auth_service),
         upload: Arc::new(upload_service),
         download: Arc::new(download_service),
+        delete: Arc::new(delete_service),
     };
 
     let auth = get_auth_router();
     let upload = get_upload_router();
     let download = get_download_router();
+    let delete = get_delete_router();
     Router::new()
         .merge(auth)
         .merge(upload)
         .merge(download)
+        .merge(delete)
         .with_state(state)
 }
 
