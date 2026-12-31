@@ -16,7 +16,7 @@ use tokio::fs::File;
 use tokio::io::{self, AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 use tower::ServiceExt;
 
-use crate::routers::{test_router};
+use crate::routers::test_router;
 use crate::tests::shared_utils::{auth_setup, response_deserialize};
 
 async fn upload_setup_body(app: Router, acc_tok: &str, json_body: String) -> Value {

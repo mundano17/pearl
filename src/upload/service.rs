@@ -67,10 +67,12 @@ pub enum UploadError {
     InvalidChunkRequest(#[from] ValidateChunkError),
     #[error("status : {0}")]
     InactiveStatus(String),
-    #[error("invlaid chunk count")]
+    #[error("invalid chunk count")]
     InvalidChunkCount,
-    #[error("invlaid file hash")]
+    #[error("invalid file hash")]
     InvalidFileHash,
+    #[error("invalid file size")]
+    InvalidFileSize,
     #[error("invalid chunk length")]
     InvalidChunkLength,
     #[error("zero file size")]
@@ -273,11 +275,12 @@ impl UploadService {
         chunk_count: u64,
         target_hash: &str,
         salt: &[u8],
+        file_size: i64,
     ) -> Result<(), UploadError> {
         let key = get_derived_key(salt).await;
         let mut hasher = Sha256::new();
         let dir = self.storage.tmp_dir.join(upload_id);
-
+        let mut size = 0_i64;
         for chunk_id in 0..chunk_count {
             let path = dir.join(chunk_id.to_string());
             let encrypted_chunk = tokio::fs::read(&path).await?;
@@ -285,12 +288,16 @@ impl UploadService {
                 InvalidChunkLength => UploadError::InvalidChunkLength,
                 ChaCha20Error => UploadError::ChaCha20Error,
             })?;
+            size += plaintext.len() as i64;
             hasher.update(&plaintext);
         }
 
         let computated_hash = hex::encode(hasher.finalize());
         if computated_hash != target_hash {
             return Err(UploadError::InvalidFileHash);
+        }
+        if size != file_size {
+            return Err(UploadError::InvalidFileSize);
         }
 
         Ok(())
@@ -337,7 +344,7 @@ impl UploadService {
             if no_of_chunks as u64 != target_no_of_chunks {
                 return Err(UploadError::InvalidChunkCount);
             }
-            self.verify_file_integrity(upload_id, no_of_chunks as u64, &hash, &salt)
+            self.verify_file_integrity(upload_id, no_of_chunks as u64, &hash, &salt, size)
                 .await?;
             Ok(())
         }
@@ -376,14 +383,17 @@ impl UploadService {
             })
             .await;
 
-        if tx_res.is_err() && moved {
-            let dest = self.storage.finish_dir.join(id.to_string());
-            let src = self.storage.tmp_dir.join(upload_id);
-            let _ = rename(&dest, &src).await;
+        if tx_res.is_err() {
+            if moved {
+                let dest = self.storage.finish_dir.join(id.to_string());
+                let src = self.storage.tmp_dir.join(upload_id);
+                let _ = rename(&dest, &src).await;
+            }
+
+            let _ = self.repo.set_upload_status_to_active(up_id, u_id).await;
         }
 
         tx_res?;
-
         Ok(())
     }
 }
